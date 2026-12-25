@@ -31,7 +31,7 @@ class _ChatPageState extends State<ChatPage> {
   bool _loading = false;
 
   // Paste your pk_ publishable key from enter.pollinations.ai here
-  static const _apiKey = 'pk_YOUR_KEY_HERE';
+  static const _apiKey = 'pk_tX2PSBJ5rCLkTEv5';
 
   static const _systemPrompt =
       'You are a relocation advisor for students moving within Uganda, '

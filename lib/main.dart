@@ -6,6 +6,16 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Supabase.initialize(
+    url: 'https://juelhjpbgnmyosyxffhw.supabase.co',
+    anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp1ZWxoanBiZ25teW9zeXhmZmh3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQxMjI1NDUsImV4cCI6MjA5OTY5ODU0NX0.9hOlDJw1K1CEdiehfwlu3Us2t5xFrFBuKp9wLKbDw7I',
+  );
+  runApp(const MyApp());
+}
 
 void main() => runApp(const MyApp());
 

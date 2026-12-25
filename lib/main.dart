@@ -1,12 +1,14 @@
- import 'dart:convert';
+import 'dart:convert';
 // ignore: avoid_web_libraries_in_flutter
 import 'dart:html' as html;
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import 'knowledge_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,8 +18,6 @@ Future<void> main() async {
   );
   runApp(const MyApp());
 }
-
-void main() => runApp(const MyApp());
 
 class MyApp extends StatefulWidget {
   const MyApp({super.key});
@@ -172,6 +172,7 @@ RULES:
   final _controller = TextEditingController();
   final _scrollController = ScrollController();
   final _messages = <Map<String, String>>[];
+  final _knowledge = KnowledgeService();
   bool _loading = false;
 
   @override
@@ -240,6 +241,20 @@ RULES:
     _scrollToBottom();
     await _saveHistory();
 
+    // Fetch relevant verified knowledge for this user message.
+    String kb = '';
+    try {
+      kb = await _knowledge.buildContext(text);
+    } catch (_) {
+      // If Supabase fails, continue without knowledge rather than break the chat.
+    }
+
+    final systemWithKnowledge = kb.isEmpty
+        ? _systemPrompt
+        : '$_systemPrompt\n\n$kb\n\nWhen the VERIFIED KNOWLEDGE BASE above '
+            'contains a fact relevant to the user\'s question, use it exactly '
+            'and cite the source URL. Do not contradict it.';
+
     try {
       final resp = await http.post(
         Uri.parse(_endpoint),
@@ -250,7 +265,7 @@ RULES:
         body: jsonEncode({
           'model': _model,
           'messages': [
-            {'role': 'system', 'content': _systemPrompt},
+            {'role': 'system', 'content': systemWithKnowledge},
             for (final m in _messages)
               {'role': m['role'], 'content': m['content']},
           ],
@@ -296,6 +311,23 @@ RULES:
     setState(() => _loading = true);
 
     try {
+      // Include knowledge base context for the plan generation too.
+      String kb = '';
+      try {
+        final lastUser = _messages
+            .lastWhere(
+              (m) => m['role'] == 'user',
+              orElse: () => {'content': ''},
+            )['content'] ??
+            '';
+        kb = await _knowledge.buildContext(lastUser);
+      } catch (_) {}
+
+      final systemWithKnowledge = kb.isEmpty
+          ? _systemPrompt
+          : '$_systemPrompt\n\n$kb\n\nWhen the VERIFIED KNOWLEDGE BASE above '
+              'contains a fact relevant to the user\'s question, use it exactly.';
+
       final resp = await http.post(
         Uri.parse(_endpoint),
         headers: {
@@ -305,7 +337,7 @@ RULES:
         body: jsonEncode({
           'model': _model,
           'messages': [
-            {'role': 'system', 'content': _systemPrompt},
+            {'role': 'system', 'content': systemWithKnowledge},
             for (final m in _messages)
               {'role': m['role'], 'content': m['content']},
             {
@@ -489,7 +521,9 @@ Example: <a href="https://www.propertyhubug.com/properties?q=Wandegeya">https://
         title: const Text('Kampala Advisor'),
         actions: [
           IconButton(
-            tooltip: widget.isDark ? 'Switch to light mode' : 'Switch to dark mode',
+            tooltip: widget.isDark
+                ? 'Switch to light mode'
+                : 'Switch to dark mode',
             icon: Icon(widget.isDark ? Icons.light_mode : Icons.dark_mode),
             onPressed: widget.onToggleTheme,
           ),

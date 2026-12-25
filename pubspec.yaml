@@ -1,0 +1,14 @@
+name: kampala-relocation_advisor
+description: Relocation advisor for students and people moving from outside kampala to Kampala.
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

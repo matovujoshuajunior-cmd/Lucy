@@ -1,6 +1,7 @@
-import 'dart:convert';
+ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() => runApp(const MyApp());
 
@@ -25,13 +26,9 @@ class ChatPage extends StatefulWidget {
 }
 
 class _ChatPageState extends State<ChatPage> {
-  final _controller = TextEditingController();
-  final _scrollController = ScrollController();
-  final _messages = <Map<String, String>>[];
-  bool _loading = false;
-
-  // Paste your pk_ publishable key from enter.pollinations.ai here
+  static const _storageKey = 'chat_history_v1';
   static const _apiKey = 'pk_tX2PSBJ5rCLkTEv5';
+  static const _endpoint = 'https://text.pollinations.ai/openai';
 
   static const _systemPrompt =
       'You are a relocation advisor for students moving within Uganda, '
@@ -39,6 +36,46 @@ class _ChatPageState extends State<ChatPage> {
       'Always give cost ranges in UGX, not single numbers. '
       'Keep answers concise: 3-6 short paragraphs or a bullet list. '
       'Respond in the same language the user writes in.';
+
+  final _controller = TextEditingController();
+  final _scrollController = ScrollController();
+  final _messages = <Map<String, String>>[];
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadHistory();
+  }
+
+  Future<void> _loadHistory() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_storageKey);
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw) as List;
+        setState(() {
+          _messages
+            ..clear()
+            ..addAll(decoded.map((e) => Map<String, String>.from(e as Map)));
+        });
+      } catch (_) {
+        // ignore corrupt storage
+      }
+    }
+    _scrollToBottom();
+  }
+
+  Future<void> _saveHistory() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_storageKey, jsonEncode(_messages));
+  }
+
+  Future<void> _clearChat() async {
+    setState(() => _messages.clear());
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_storageKey);
+  }
 
   Future<void> _send() async {
     final text = _controller.text.trim();
@@ -50,10 +87,11 @@ class _ChatPageState extends State<ChatPage> {
     });
     _controller.clear();
     _scrollToBottom();
+    await _saveHistory();
 
     try {
       final resp = await http.post(
-        Uri.parse('https://text.pollinations.ai/openai'),
+        Uri.parse(_endpoint),
         headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer $_apiKey',
@@ -80,6 +118,7 @@ class _ChatPageState extends State<ChatPage> {
         _messages.add({'role': 'assistant', 'content': reply});
         _loading = false;
       });
+      await _saveHistory();
     } catch (e) {
       setState(() {
         _messages.add({'role': 'assistant', 'content': 'Error: $e'});
@@ -104,38 +143,69 @@ class _ChatPageState extends State<ChatPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Relocation Advisor')),
+      appBar: AppBar(
+        title: const Text('Relocation Advisor'),
+        actions: [
+          if (_messages.isNotEmpty)
+            IconButton(
+              tooltip: 'Clear chat',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: _loading ? null : _clearChat,
+            ),
+        ],
+      ),
       body: Column(
         children: [
-          Expanded(
-            child: ListView.builder(
-              controller: _scrollController,
-              padding: const EdgeInsets.all(12),
-              itemCount: _messages.length,
-              itemBuilder: (_, i) {
-                final m = _messages[i];
-                final isUser = m['role'] == 'user';
-                return Align(
-                  alignment:
-                      isUser ? Alignment.centerRight : Alignment.centerLeft,
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(vertical: 4),
-                    padding: const EdgeInsets.all(12),
-                    constraints: const BoxConstraints(maxWidth: 560),
-                    decoration: BoxDecoration(
-                      color: isUser
-                          ? Theme.of(context).colorScheme.primaryContainer
-                          : Theme.of(context)
-                              .colorScheme
-                              .surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: SelectableText(m['content'] ?? ''),
+          if (_messages.isEmpty)
+            const Expanded(
+              child: Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.school, size: 64, color: Colors.teal),
+                      SizedBox(height: 12),
+                      Text(
+                        'Ask about living costs, tuition,\nor relocation advice.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
                   ),
-                );
-              },
+                ),
+              ),
+            )
+          else
+            Expanded(
+              child: ListView.builder(
+                controller: _scrollController,
+                padding: const EdgeInsets.all(12),
+                itemCount: _messages.length,
+                itemBuilder: (_, i) {
+                  final m = _messages[i];
+                  final isUser = m['role'] == 'user';
+                  return Align(
+                    alignment: isUser
+                        ? Alignment.centerRight
+                        : Alignment.centerLeft,
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(vertical: 4),
+                      padding: const EdgeInsets.all(12),
+                      constraints: const BoxConstraints(maxWidth: 560),
+                      decoration: BoxDecoration(
+                        color: isUser
+                            ? Theme.of(context).colorScheme.primaryContainer
+                            : Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: SelectableText(m['content'] ?? ''),
+                    ),
+                  );
+                },
+              ),
             ),
-          ),
           if (_loading) const LinearProgressIndicator(),
           SafeArea(
             child: Padding(

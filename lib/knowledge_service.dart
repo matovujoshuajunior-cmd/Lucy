@@ -1,12 +1,11 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+/// Reads verified knowledge from the advisor.knowledge_base table and returns
+/// a compact text block that can be injected into the AI system prompt.
 class KnowledgeService {
   final _client = Supabase.instance.client;
 
-  /// Fetch verified entries that match any keyword in the user's message.
   Future<String> buildContext(String userMessage) async {
-    // Fetch all verified rows. The knowledge base is small (hundreds of rows),
-    // so this is cheap and avoids full-text search setup.
     final rows = await _client
         .schema('advisor')
         .from('knowledge_base')
@@ -22,10 +21,11 @@ class KnowledgeService {
         .where((w) => w.length > 2)
         .toSet();
 
+    if (keywords.isEmpty) return '';
+
     final scored = <Map<String, dynamic>>[];
     for (final row in rows) {
-      final text =
-          '${row['title']} ${row['content']}'.toLowerCase();
+      final text = '${row['title']} ${row['content']}'.toLowerCase();
       var score = 0;
       for (final k in keywords) {
         if (text.contains(k)) score++;
@@ -42,9 +42,12 @@ class KnowledgeService {
 
     final buf = StringBuffer('VERIFIED KNOWLEDGE BASE (use these facts):\n');
     for (final row in top) {
-      buf.writeln('- [${row['category']}] ${row['title']}: ${row['content']}');
-      if (row['source_url'] != null && (row['source_url'] as String).isNotEmpty) {
-        buf.writeln('  Source: ${row['source_url']}');
+      buf.writeln(
+        '- [${row['category']}] ${row['title']}: ${row['content']}',
+      );
+      final source = row['source_url'] as String?;
+      if (source != null && source.isNotEmpty) {
+        buf.writeln('  Source: $source');
       }
     }
     return buf.toString();

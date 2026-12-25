@@ -1,4 +1,4 @@
-name: kampala-relocation_advisor
+name: kampala_relocation_advisor
 description: Relocation advisor for students and people moving from outside kampala to Kampala.
 publish_to: "none"
 version: 1.0.0+1

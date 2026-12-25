@@ -542,9 +542,16 @@ Example: <a href="https://www.propertyhubug.com/properties?q=Wandegeya">https://
                 _openUrl('https://bsrcmarketingagency.qzz.io');
               } else if (value == 'clear') {
                 _clearChat();
-              }
+              } else if (value == 'report') {
+  final adminUrl = Uri.base.resolve('admin.html').toString();
+  _openUrl(adminUrl);
+}
             },
             itemBuilder: (context) => [
+              const PopupMenuItem(
+  value: 'report',
+  child: Text('Report an issue'),
+),
               const PopupMenuItem(
                 value: 'propertyhub',
                 child: Text('PropertyHubUG - housing'),

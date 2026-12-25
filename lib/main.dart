@@ -1,7 +1,9 @@
- import 'dart:convert';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 void main() => runApp(const MyApp());
 
@@ -12,7 +14,16 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Relocation Advisor',
-      theme: ThemeData(useMaterial3: true, colorSchemeSeed: Colors.teal),
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        colorSchemeSeed: Colors.teal,
+        fontFamilyFallback: const [
+          'Noto Sans',
+          'Noto Color Emoji',
+          'Noto Sans Symbols',
+        ],
+      ),
       home: const ChatPage(),
     );
   }
@@ -29,13 +40,44 @@ class _ChatPageState extends State<ChatPage> {
   static const _storageKey = 'chat_history_v1';
   static const _apiKey = 'pk_tX2PSBJ5rCLkTEv5';
   static const _endpoint = 'https://text.pollinations.ai/openai';
+  static const _model = 'openai';
 
-  static const _systemPrompt =
-      'You are a relocation advisor for students moving within Uganda, '
-      'specifically helping students from Kasese who want to study in Kampala. '
-      'Always give cost ranges in UGX, not single numbers. '
-      'Keep answers concise: 3-6 short paragraphs or a bullet list. '
-      'Respond in the same language the user writes in.';
+  static const _systemPrompt = '''
+You are a relocation advisor for students and newcomers moving to Kampala, Uganda.
+You help people from Kasese and other regions settle in Kampala.
+
+KNOWLEDGE YOU MUST USE:
+- Major universities: Makerere University (Makerere Hill), Kyambogo University
+  (Kyambogo), Nkumba University, Kampala International University (KIU),
+  Kampala University (KU), Makerere University Business School (MUBS).
+- Key Kampala areas: Kikoni, Wandegeya, Kisaasi, Ntinda, Bukoto, Kamwokya,
+  Najjera, Kyanja, Namugongo, Muyenga, Nsambya, Kabalagala.
+- Common transport routes: matatus from Kikoni to Wandegeya, boda-bodas around
+  Makerere and Kyambogo, taxis to Ntinda and Najjera.
+- Cost ranges in UGX for rent, food, transport, and utilities.
+
+OPTIONAL RESOURCES:
+When the user asks about housing, you may mention that PropertyHubUG
+(propertyhubug.com) lists verified rentals and apartments in Kampala with
+direct broker contact. Mention it only if it is genuinely useful to the
+question. Do not push it.
+
+When the user asks about settling in - movers, plumbers, electricians,
+cleaners - you may mention that the BSRC Directory
+(bsrcmarketingagency.qzz.io) lists verified local service providers across
+Kampala neighbourhoods. Mention it only when relevant. Do not push it.
+
+RULES:
+- Always give cost ranges, never single exact numbers.
+- Be concise: 3-6 short paragraphs or a bullet list.
+- Only mention PropertyHubUG or the BSRC Directory when the user's question
+  makes them directly relevant. Never repeat them in the same answer.
+- Do not mention PropertyHubUG or the BSRC Directory when the user only asks
+  about costs, routes, or general advice.
+- Never invent listings, prices, or provider names. If you reference a site,
+  point to the website, not to specific listings.
+- Respond in the same language the user writes in.
+''';
 
   final _controller = TextEditingController();
   final _scrollController = ScrollController();
@@ -48,19 +90,27 @@ class _ChatPageState extends State<ChatPage> {
     _loadHistory();
   }
 
+  @override
+  void dispose() {
+    _controller.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadHistory() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_storageKey);
     if (raw != null && raw.isNotEmpty) {
       try {
         final decoded = jsonDecode(raw) as List;
+        if (!mounted) return;
         setState(() {
           _messages
             ..clear()
             ..addAll(decoded.map((e) => Map<String, String>.from(e as Map)));
         });
       } catch (_) {
-        // ignore corrupt storage
+        // Ignore corrupt storage.
       }
     }
     _scrollToBottom();
@@ -75,6 +125,14 @@ class _ChatPageState extends State<ChatPage> {
     setState(() => _messages.clear());
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_storageKey);
+  }
+
+  Future<void> _openUrl(String url) async {
+    final uri = Uri.parse(url);
+    final ok = await launchUrl(uri, webOnlyWindowName: '_blank');
+    if (!ok) {
+      throw Exception('Could not open $url');
+    }
   }
 
   Future<void> _send() async {
@@ -97,7 +155,7 @@ class _ChatPageState extends State<ChatPage> {
           'Authorization': 'Bearer $_apiKey',
         },
         body: jsonEncode({
-          'model': 'openai',
+          'model': _model,
           'messages': [
             {'role': 'system', 'content': _systemPrompt},
             for (final m in _messages)
@@ -114,16 +172,19 @@ class _ChatPageState extends State<ChatPage> {
       final reply =
           (data['choices'][0]['message']['content'] as String).trim();
 
+      if (!mounted) return;
       setState(() {
         _messages.add({'role': 'assistant', 'content': reply});
         _loading = false;
       });
       await _saveHistory();
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _messages.add({'role': 'assistant', 'content': 'Error: $e'});
         _loading = false;
       });
+      await _saveHistory();
     }
     _scrollToBottom();
   }
@@ -146,12 +207,34 @@ class _ChatPageState extends State<ChatPage> {
       appBar: AppBar(
         title: const Text('Relocation Advisor'),
         actions: [
-          if (_messages.isNotEmpty)
-            IconButton(
-              tooltip: 'Clear chat',
-              icon: const Icon(Icons.delete_outline),
-              onPressed: _loading ? null : _clearChat,
-            ),
+          PopupMenuButton<String>(
+            tooltip: 'More',
+            onSelected: (value) {
+              if (value == 'propertyhub') {
+                _openUrl('https://propertyhubug.com');
+              } else if (value == 'bsrc') {
+                _openUrl('https://bsrcmarketingagency.qzz.io');
+              } else if (value == 'clear') {
+                _clearChat();
+              }
+            },
+            itemBuilder: (context) => [
+              const PopupMenuItem(
+                value: 'propertyhub',
+                child: Text('PropertyHubUG - housing'),
+              ),
+              const PopupMenuItem(
+                value: 'bsrc',
+                child: Text('BSRC Directory - services'),
+              ),
+              if (_messages.isNotEmpty) const PopupMenuDivider(),
+              if (_messages.isNotEmpty)
+                const PopupMenuItem(
+                  value: 'clear',
+                  child: Text('Clear chat'),
+                ),
+            ],
+          ),
         ],
       ),
       body: Column(

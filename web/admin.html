@@ -4,12 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Kampala Advisor — Admin</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2300695c'/%3E%3Ctext x='16' y='23' font-family='Arial' font-size='20' font-weight='bold' text-anchor='middle' fill='white'%3EK%3C/text%3E%3C/svg%3E">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box}
 body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;margin:0;padding:0;background:#f5f7fa;color:#222;line-height:1.5}
-.wrap{max-width:1000px;margin:0 auto;padding:20px}
+.wrap{max-width:1100px;margin:0 auto;padding:20px}
 header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;gap:12px;flex-wrap:wrap}
 h1{color:#00695c;margin:0;font-size:22px}
 h2{color:#00695c;margin-top:0;font-size:18px;border-bottom:2px solid #00695c;padding-bottom:6px}
@@ -40,7 +39,7 @@ th{background:#f0f4f8;font-weight:600;font-size:12px;text-transform:uppercase;co
 .muted{color:#888;font-size:13px}
 .login-box{max-width:400px;margin:40px auto}
 .empty{padding:30px;text-align:center;color:#888}
-.badge{background:#00695c;color:white;padding:2px 8px;border-radius:10px;font-size:12px;display:inline-block}
+.badge{background:#00695c;color:white;padding:2px 8px;border-radius:10px;font-size:12px;display:inline-block;white-space:nowrap}
 a{color:#00695c}
 .modal-bg{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;z-index:100;padding:16px}
 .modal{background:white;border-radius:10px;padding:20px;max-width:600px;width:100%;max-height:90vh;overflow-y:auto}
@@ -130,7 +129,7 @@ a{color:#00695c}
           <button class="secondary small" id="kb-refresh">Refresh</button>
           <button class="small" id="kb-add-btn">+ Add entry</button>
         </div>
-        <div id="kb-table" style="margin-top:12px"></div>
+        <div id="kb-table" style="margin-top:12px;overflow-x:auto"></div>
       </div>
     </div>
   </div>
@@ -144,9 +143,9 @@ a{color:#00695c}
     <label>Category</label>
     <input type="text" id="kb-category" placeholder="university_fees, rent, transport, side_hustle...">
     <label>Title</label>
-    <input type="text" id="kb-title">
-    <label>Content</label>
-    <textarea id="kb-content" placeholder="The fact, range, or advice..."></textarea>
+    <input type="text" id="kb-title" placeholder="e.g. Ntinda one-bedroom rent">
+    <label>Knowledge (the fact the AI should use)</label>
+    <textarea id="kb-content" placeholder="The fact, range, or advice..." style="min-height:140px"></textarea>
     <label>Source URL (optional)</label>
     <input type="text" id="kb-source" placeholder="https://...">
     <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
@@ -165,8 +164,8 @@ a{color:#00695c}
   'use strict';
 
   // ⚠️ Replace these two values with yours
-  const SUPABASE_URL = 'https://juelhjpbgnmyosyxffhw.supabase.co';
-  const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp1ZWxoanBiZ25teW9zeXhmZmh3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQxMjI1NDUsImV4cCI6MjA5OTY5ODU0NX0.9hOlDJw1K1CEdiehfwlu3Us2t5xFrFBuKp9wLKbDw7I';
+  const SUPABASE_URL = 'https://YOUR-PROJECT.supabase.co';
+  const SUPABASE_ANON_KEY = 'YOUR_ANON_KEY_HERE';
 
   const { createClient } = supabase;
   const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -313,18 +312,20 @@ a{color:#00695c}
       <th>Date</th><th>Type</th><th>Message</th><th>Contact</th>
       <th>Status</th><th>Notes</th><th></th></tr></thead><tbody>
       ${feedbackRows.map(r => `<tr>
-        <td>${fmtDate(r.created_at)}</td>
+        <td style="white-space:nowrap">${fmtDate(r.created_at)}</td>
         <td>${esc(r.type)}</td>
-        <td>${esc(r.message)}</td>
+        <td style="max-width:300px;white-space:pre-wrap">${esc(r.message)}</td>
         <td>${esc(r.contact || '—')}</td>
-        <td><select data-fb-status="${r.id}" style="width:auto;padding:4px 6px;font-size:13px">
+        <td><select data-fb-status="${r.id}" style="width:auto;padding:4px 6px;font-size:13px;margin:0">
           ${['open','in_progress','resolved'].map(s =>
             `<option value="${s}" ${r.status===s?'selected':''}>${s.replace('_',' ')}</option>`).join('')}
         </select></td>
         <td><textarea data-fb-notes="${r.id}" style="min-height:40px;font-size:13px;margin:0"
           placeholder="Admin notes...">${esc(r.admin_notes||'')}</textarea></td>
-        <td><button class="small" data-fb-save="${r.id}">Save</button>
-            <button class="danger small" data-fb-del="${r.id}">Del</button></td>
+        <td style="white-space:nowrap">
+          <button class="small" data-fb-save="${r.id}">Save</button>
+          <button class="danger small" data-fb-del="${r.id}">Del</button>
+        </td>
       </tr>`).join('')}</tbody></table>`;
 
     el.querySelectorAll('[data-fb-save]').forEach(btn => {
@@ -369,17 +370,35 @@ a{color:#00695c}
 
   function renderKB() {
     const el = $('kb-table');
-    if (!kbRows.length) { el.innerHTML = '<div class="empty">No entries yet.</div>'; return; }
+    if (!kbRows.length) {
+      el.innerHTML = '<div class="empty">No entries yet.</div>';
+      return;
+    }
     el.innerHTML = `<table><thead><tr>
-      <th>Category</th><th>Entry</th><th>Verified</th><th></th></tr></thead><tbody>
+      <th>Category</th>
+      <th>Title</th>
+      <th>Knowledge</th>
+      <th>Source</th>
+      <th>Verified</th>
+      <th></th>
+    </tr></thead><tbody>
       ${kbRows.map(r => `<tr>
         <td><span class="badge">${esc(r.category)}</span></td>
-        <td><strong>${esc(r.title)}</strong><br>
-            <span class="muted">${esc((r.content||'').slice(0,140))}${(r.content||'').length>140?'…':''}</span></td>
+        <td style="min-width:150px"><strong>${esc(r.title)}</strong></td>
+        <td style="white-space:pre-wrap;max-width:400px">${esc(r.content || '')}</td>
+        <td style="max-width:220px">
+          ${r.source_url
+            ? `<a href="${esc(r.source_url)}" target="_blank" rel="noopener"
+                 style="word-break:break-all;font-size:12px">${esc(r.source_url)}</a>`
+            : '<span class="muted">—</span>'}
+        </td>
         <td>${r.is_verified ? '✅' : '—'}</td>
-        <td><button class="small secondary" data-kb-edit="${r.id}">Edit</button>
-            <button class="danger small" data-kb-del="${r.id}">Del</button></td>
-      </tr>`).join('')}</tbody></table>`;
+        <td style="white-space:nowrap">
+          <button class="small secondary" data-kb-edit="${r.id}">Edit</button>
+          <button class="danger small" data-kb-del="${r.id}">Del</button>
+        </td>
+      </tr>`).join('')}
+    </tbody></table>`;
 
     el.querySelectorAll('[data-kb-edit]').forEach(btn =>
       btn.onclick = () => openKbModal(btn.dataset.kbEdit));
